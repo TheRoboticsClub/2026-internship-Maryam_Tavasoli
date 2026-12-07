@@ -26,6 +26,14 @@ I trained three times with different random seeds, 20,000 steps each. One run ta
 | 1 | step 6,000 | 100 % |
 | 2 | step 9,000 | 100 % |
 
+The video shows the arm before and after training (seed 2), on the same five targets. The red ball is the target.
+
+<video controls muted playsinline width="100%">
+  <source src="{{ site.baseurl }}/assets/video/2026-12-07_fetch_reach_before_after.mp4" type="video/mp4">
+</video>
+
+I also tested both policies on 100 new targets. The untrained one reached none of them and the trained one reached all 100.
+
 ## The strange drops
 
 Two of the three runs got suddenly worse after they had learned the task. Seed 0 fell from 100 % to 0 % at step 19,000 and was back at 100 % in the next test. Seed 1 fell to 15 % at step 13,000 and also recovered.
