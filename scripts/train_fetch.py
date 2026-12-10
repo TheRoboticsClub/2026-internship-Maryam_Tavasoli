@@ -26,9 +26,11 @@ def main():
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--eval-every", type=int, default=1_000)
     p.add_argument("--eval-episodes", type=int, default=20)
+    p.add_argument("--lr", type=float, default=1e-3)
+    p.add_argument("--tag", default="", help="suffix for the output folder, e.g. _lr3e-4")
     args = p.parse_args()
 
-    out = Path("runs") / f"{args.env}_sac_her_seed{args.seed}"
+    out = Path("runs") / f"{args.env}_sac_her_seed{args.seed}{args.tag}"
     out.mkdir(parents=True, exist_ok=True)
 
     env = Monitor(gym.make(args.env))
@@ -39,7 +41,7 @@ def main():
         env,
         replay_buffer_class=HerReplayBuffer,
         replay_buffer_kwargs=dict(n_sampled_goal=4, goal_selection_strategy="future"),
-        learning_rate=1e-3,
+        learning_rate=args.lr,
         buffer_size=1_000_000,
         batch_size=256,
         gamma=0.95,
