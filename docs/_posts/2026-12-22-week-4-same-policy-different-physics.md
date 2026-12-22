@@ -88,7 +88,7 @@ python src/xai/shap_reach_compare.py
 
 - Train pick-and-place with random friction and delay. With a delay the policy can't see the action it has already sent, so I want to give it its last one or two actions as extra inputs. I'll also try Daniel's penalty for sudden action changes, to see if it reduces the flipping.
 - Look at the failed tries and the flipping step by step.
-- Vision: ask Daniel about his small network that reads the cube's rotation from 32x32 depth images (his day 18), and start with a camera image, a small CNN that finds the cube, and the policy I already have.
+- Vision: Daniel explained how he built his network that reads the cube's rotation from 32x32 depth images (his day 18), thanks Daniel! He trained it separately, before the policy, on images saved in simulation together with the true rotation, taken from a fully trained and a half-trained policy so it also sees unusual approaches. He predicts sin and cos of 4 times the angle, because the cube looks the same every 90 degrees, and he splits train and test by robot, because images taken one after another are almost identical. He also suggests adding camera noise from the start. After training, the network is frozen and its output is one more input of the policy, while the critic gets the true value. I'll follow the same plan for the cube in Fetch: a camera image, a small CNN that finds the cube, and the policy I already have.
 - State of the art: a table of papers on pick-and-place with deep RL and explainability, and what is still missing.
 
 To repeat the test:
