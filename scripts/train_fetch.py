@@ -13,10 +13,23 @@ import gymnasium as gym
 import gymnasium_robotics
 import numpy as np
 from stable_baselines3 import SAC, HerReplayBuffer
-from stable_baselines3.common.callbacks import EvalCallback
+from stable_baselines3.common.callbacks import BaseCallback, EvalCallback
 from stable_baselines3.common.monitor import Monitor
+from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
 
 gym.register_envs(gymnasium_robotics)
+
+
+class SaveStats(BaseCallback):
+    """Called by EvalCallback on a new best model: save the matching VecNormalize statistics."""
+
+    def __init__(self, venv, path):
+        super().__init__()
+        self.venv, self.path = venv, path
+
+    def _on_step(self):
+        self.venv.save(self.path)
+        return True
 
 
 def main():
@@ -28,13 +41,19 @@ def main():
     p.add_argument("--eval-episodes", type=int, default=20)
     p.add_argument("--lr", type=float, default=1e-3)
     p.add_argument("--tag", default="", help="suffix for the output folder, e.g. _lr3e-4")
+    p.add_argument("--norm", action="store_true", help="normalise the inputs with running mean/std (VecNormalize)")
     args = p.parse_args()
 
     out = Path("runs") / f"{args.env}_sac_her_seed{args.seed}{args.tag}"
     out.mkdir(parents=True, exist_ok=True)
 
-    env = Monitor(gym.make(args.env))
-    eval_env = Monitor(gym.make(args.env))
+    if args.norm:
+        env = VecNormalize(DummyVecEnv([lambda: Monitor(gym.make(args.env))]), norm_obs=True, norm_reward=False, clip_obs=10.0)
+        eval_env = VecNormalize(DummyVecEnv([lambda: Monitor(gym.make(args.env))]), norm_obs=True, norm_reward=False,
+                                clip_obs=10.0, training=False)
+    else:
+        env = Monitor(gym.make(args.env))
+        eval_env = Monitor(gym.make(args.env))
 
     model = SAC(
         "MultiInputPolicy",
@@ -60,12 +79,15 @@ def main():
         best_model_save_path=str(out),
         deterministic=True,
         verbose=1,
+        callback_on_new_best=SaveStats(env, str(out / "vecnormalize_best.pkl")) if args.norm else None,
     )
 
     t0 = time.time()
     model.learn(total_timesteps=args.steps, callback=eval_cb, progress_bar=False)
     minutes = (time.time() - t0) / 60
     model.save(out / "final_model")
+    if args.norm:
+        env.save(str(out / "vecnormalize_final.pkl"))
 
     data = np.load(out / "evaluations.npz")
     steps = data["timesteps"]
@@ -73,6 +95,8 @@ def main():
     summary = {
         "env": args.env,
         "algo": "SAC+HER",
+        "normalised_inputs": args.norm,
+        "lr": args.lr,
         "seed": args.seed,
         "total_steps": args.steps,
         "train_minutes": round(minutes, 1),
