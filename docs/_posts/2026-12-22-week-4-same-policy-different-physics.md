@@ -3,10 +3,10 @@ layout: post
 title: "Week 4: the same policy with different physics"
 date: 2026-12-22
 categories: internship reinforcement-learning robustness
-excerpt: "I ran the pick-and-place policy with a lighter or heavier cube, less friction and delayed actions, without retraining it."
+excerpt: "I ran the pick-and-place policy with a lighter or heavier cube, less friction and delayed actions, without retraining it, and trained reach with normalised inputs."
 ---
 
-In the meeting of 16 December we agreed on the next steps: normalise the inputs and outputs and see if the explanations change, train with randomised physics as Daniel did, try a small vision-based task, and collect the state of the art for a paper on pick-and-place, deep RL and explainability. Before training anything new, I wanted to know how the policy I already have copes when the physics changes. This post is about that test.
+In the meeting of 16 December we agreed on the next steps: normalise the inputs and outputs and see if the explanations change, train with randomised physics as Daniel did, try a small vision-based task, and collect the state of the art for a paper on pick-and-place, deep RL and explainability. Before training anything new, I wanted to know how the policy I already have copes when the physics changes. This post is about that test, and about training reach with normalised inputs.
 
 ## What is already normalised
 
@@ -16,7 +16,7 @@ I checked the code first, because part of this was already done.
 - Pick-and-place inputs: they were normalised during training with a running mean and standard deviation (`VecNormalize`, clipped at 10). In week 3 I computed SHAP on the raw values, not on the normalised ones the network sees.
 - Reach inputs: not normalised at all.
 
-So the open part is to train reach with normalised inputs and to report SHAP in normalised units for both tasks.
+So the open part was reach. I trained it again with normalised inputs, and the results are in the last section.
 
 ## The test
 
@@ -54,10 +54,39 @@ So for training with random physics, mass is the least useful thing to randomise
 
 This is one trained policy (seed 0). In 10 of the 200 start positions the cube is already within 5 cm of the target, so those tries can succeed with little movement.
 
+## Reach with normalised inputs
+
+I added an option to the reach training script that normalises the inputs the same way as in pick-and-place (running mean and standard deviation, clipped at 10). Then I trained 3 seeds with each of two learning rates, 0.001 and 0.0003, and I also ran the raw version with 0.0003 for seeds 1 and 2, which were missing. That makes 12 runs of 20,000 steps, each tested on 20 episodes every 1,000 steps.
+
+![Success during training for raw and normalised inputs, two learning rates, 3 seeds each]({{ site.baseurl }}/assets/img/2026-12-22_reach_raw_vs_normalised.png)
+
+| Inputs | Learning rate | First 100 % (steps, seeds 0 / 1 / 2) | Runs that dropped below 80 % after that |
+|---|---|---|---|
+| raw | 0.001 | 6,000 / 6,000 / 9,000 | 2 of 3 |
+| raw | 0.0003 | 7,000 / 9,000 / 7,000 | 0 of 3 |
+| normalised | 0.001 | 2,000 / 2,000 / 2,000 | 0 of 3 |
+| normalised | 0.0003 | 4,000 / 3,000 / 3,000 | 0 of 3 |
+
+With normalised inputs the arm learns about three times faster, and none of the six runs dropped. The lower learning rate also removed the drops in the raw runs, but those still needed 7,000 to 9,000 steps. All 12 policies reach 100 % on 100 new episodes.
+
+Then I explained all 12 policies with the same SHAP setup as in week 3. SHAP values are in units of the action, and for the gradient explainer a shift and a scale of an input don't change them. So I explained each normalised policy as "raw state, then the saved normalisation, then the network". The values are the same as on the normalised inputs (no state here reached the clip), and the 5 cm checks stay in metres.
+
+- The story doesn't change. The target and the gripper on the same axis carry 70 to 94 % of each movement with raw inputs and 80 to 90 % with normalised inputs.
+- Velocities and fingers still hardly matter: at most 0.25 % with raw inputs and at most 0.85 % with normalised ones.
+- The checks are as good as before. The SHAP values add up to the output with a mean error of 0.018 to 0.029, and the second explainer agrees with a correlation of 0.90 to 0.98, for both kinds of input.
+- One small difference: moving the target by 5 cm changes the matching movement by 0.92 to 1.00 in the raw policies and by 0.75 to 0.96 in the normalised ones. Some normalised policies mix the axes a bit more.
+- The two copies of the gripper position still share their credit unevenly (for dx in normalised seed 0, 0.95 and 0.75). Normalising doesn't fix that, so I still only trust their sum.
+
+So normalising makes training faster and steadier, and the explanation tells the same story. To repeat it:
+
+```bash
+python scripts/train_fetch.py --seed 0 --norm --tag _norm
+python src/xai/shap_reach_compare.py
+```
+
 ## Next steps
 
 - Train pick-and-place with random friction and delay. With a delay the policy can't see the action it has already sent, so I want to give it its last one or two actions as extra inputs. I'll also try Daniel's penalty for sudden action changes, to see if it reduces the flipping.
-- Train reach with normalised inputs (3 seeds, two learning rates) and report SHAP in normalised units for both tasks.
 - Look at the failed tries and the flipping step by step.
 - Vision: ask Daniel about his small network that reads the cube's rotation from 32x32 depth images (his day 18), and start with a camera image, a small CNN that finds the cube, and the policy I already have.
 - State of the art: a table of papers on pick-and-place with deep RL and explainability, and what is still missing.
